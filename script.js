@@ -57,6 +57,7 @@ let generation = 0;
 let running = false;
 let countdown = null;
 let playerId = null;
+let roomAction = null;
 let playerColor = null;
 let isHost = false;
 let playerCount = 0;
@@ -489,12 +490,14 @@ function render() {
   replayNextButton.disabled = !replayMode || replayIndex >= replayFrames.length - 1;
   replayStatusEl.textContent = replayStatusText();
   const canEdit = canEditBoard();
-  drawTool.disabled = selectTool.disabled = !canEdit;
-  copyButton.disabled = !canEdit || (!selectionRect && activeCellIndex === null);
-  pasteTool.disabled = !canEdit || !copyBuffer;
-  drawTool.setAttribute("aria-pressed", String(boardTool === "draw"));
-  selectTool.setAttribute("aria-pressed", String(boardTool === "select"));
-  pasteTool.setAttribute("aria-pressed", String(boardTool === "paste"));
+  // A cached page can predate the board toolbar.
+  drawTool?.toggleAttribute("disabled", !canEdit);
+  selectTool?.toggleAttribute("disabled", !canEdit);
+  copyButton?.toggleAttribute("disabled", !canEdit || (!selectionRect && activeCellIndex === null));
+  pasteTool?.toggleAttribute("disabled", !canEdit || !copyBuffer);
+  drawTool?.setAttribute("aria-pressed", String(boardTool === "draw"));
+  selectTool?.setAttribute("aria-pressed", String(boardTool === "select"));
+  pasteTool?.setAttribute("aria-pressed", String(boardTool === "paste"));
   patternList.querySelectorAll("button").forEach((button) => { button.disabled = !canEdit; });
   const copyStatus = canEdit ? copyStatusText() : "";
   if (copyStatusEl.textContent !== copyStatus) copyStatusEl.textContent = copyStatus;
@@ -728,12 +731,12 @@ function setCopiedPattern(name, cellsToCopy) {
   setBoardTool("paste");
 }
 
-drawTool.addEventListener("click", () => setBoardTool("draw"));
-selectTool.addEventListener("click", () => setBoardTool("select"));
-copyButton.addEventListener("click", () => {
+drawTool?.addEventListener("click", () => setBoardTool("draw"));
+selectTool?.addEventListener("click", () => setBoardTool("select"));
+copyButton?.addEventListener("click", () => {
   if (!copySelection()) copyStatusEl.textContent = "Select at least one live cell to copy.";
 });
-pasteTool.addEventListener("click", () => setBoardTool(boardTool === "paste" ? "draw" : "paste"));
+pasteTool?.addEventListener("click", () => setBoardTool(boardTool === "paste" ? "draw" : "paste"));
 
 function buildPatternList() {
   const fragment = document.createDocumentFragment();
@@ -977,7 +980,6 @@ function resetRoomGame() {
   render();
 }
 
-let roomAction = null;
 buildBoard();
 buildPatternList();
 render();
