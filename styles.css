@@ -445,7 +445,8 @@ p {
 
 .controls,
 .test-controls,
-.replay-controls {
+.replay-controls,
+.tool-buttons {
   display: grid;
   gap: 10px;
   margin-top: 18px;
@@ -459,6 +460,24 @@ p {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.board-tools {
+  margin-top: 18px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #080808;
+}
+
+.board-tools h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.tool-buttons {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 0;
+}
+
 .replay-controls {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: center;
@@ -466,7 +485,8 @@ p {
 
 .controls button,
 .test-controls button,
-.replay-controls button {
+.replay-controls button,
+.tool-buttons button {
   min-height: 44px;
   border: 1px solid var(--line);
   border-radius: 0;
@@ -489,6 +509,12 @@ p {
   text-shadow: 0 0 6px var(--accent);
 }
 
+.tool-buttons button[aria-pressed="true"],
+.tool-buttons button:hover:not(:disabled) {
+  background: var(--panel-active);
+  border-color: var(--accent);
+}
+
 .controls button:hover,
 .test-controls button:hover,
 .replay-controls button:hover {
@@ -498,7 +524,9 @@ p {
 }
 
 .test-controls button:disabled,
-.replay-controls button:disabled {
+.replay-controls button:disabled,
+.tool-buttons button:disabled,
+.pattern-list button:disabled {
   cursor: not-allowed;
   filter: none;
   opacity: 0.45;
@@ -605,14 +633,6 @@ p {
   background: var(--panel-active);
   border-color: var(--accent);
   outline: none;
-}
-
-.copy-status {
-  margin-top: 10px;
-  font-family: "Press Start 2P", "Ubuntu", sans-serif;
-  font-size: 8px;
-  line-height: 1.45;
-  text-transform: uppercase;
 }
 
 @media (max-width: 760px) {

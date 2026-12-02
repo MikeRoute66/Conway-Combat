@@ -29,6 +29,10 @@ const speedInput = document.querySelector("#speed");
 const gridSizeControlEl = document.querySelector(".grid-size-control");
 const cornerWidthInput = document.querySelector("#corner-width");
 const patternList = document.querySelector("#pattern-list");
+const drawTool = document.querySelector("#draw-tool");
+const selectTool = document.querySelector("#select-tool");
+const copyButton = document.querySelector("#copy-selection");
+const pasteTool = document.querySelector("#paste-tool");
 const copyStatusEl = document.querySelector("#copy-status");
 const borderZones = document.querySelectorAll(".border-zone");
 
@@ -70,6 +74,8 @@ let selectionRect = null;
 let copyBuffer = null;
 let copiedPatternName = null;
 let activeCellIndex = null;
+let boardTool = "draw";
+let hoveredCellIndex = null;
 let testHistory = [];
 let matchHistory = [];
 let matchWasActive = false;
@@ -136,7 +142,7 @@ function activeGeneration() {
 }
 
 function canEditIndex(index) {
-  return !replayMode && Boolean(playerColor) && indexQuarter(index) === playerColor;
+  return canEditBoard() && indexQuarter(index) === playerColor;
 }
 
 function boardKey(sourceCells) {
@@ -286,6 +292,7 @@ function startReplay() {
   }
 
   if (sizeChanged) {
+    hoveredCellIndex = null;
     selectedQuarter = null;
     boardFrame.dataset.view = "full";
     buildBoard();
@@ -378,14 +385,6 @@ function selectionBounds() {
   };
 }
 
-function isInSelection(index) {
-  const bounds = selectionBounds();
-  if (!bounds) return false;
-
-  const { row, col } = rowColFor(index);
-  return row >= bounds.rowMin && row <= bounds.rowMax && col >= bounds.colMin && col <= bounds.colMax;
-}
-
 function selectionEdges(index) {
   const bounds = selectionBounds();
   if (!bounds) return "";
@@ -401,14 +400,22 @@ function selectionEdges(index) {
   ].join("");
 }
 
-function copyStatusText() {
-  if (copyBuffer) {
-    const name = copiedPatternName ?? "selection";
-    return activeCellIndex === null ? `Copied ${name}: click destination` : `Copied ${name}: press Ctrl+V`;
-  }
+function canEditBoard() {
+  return Boolean(playerColor) && !running && countdown === null && !testCells && !replayMode;
+}
 
-  if (selectionRect) return "Selection ready: press Ctrl+C";
-  return "No pattern copied";
+function copyStatusText() {
+  if (boardTool === "paste") return `Place ${copiedPatternName}: tap or click its top-left cell.`;
+  if (boardTool === "select") return "Drag to select cells, then choose Copy or press Ctrl/Cmd+C.";
+  if (copyBuffer) return `Copied ${copiedPatternName}. Choose Paste or use Ctrl/Cmd+V over the board.`;
+  return "Tap to toggle cells or drag to draw. Shift-drag to select.";
+}
+
+function setBoardTool(tool) {
+  boardTool = tool;
+  if (tool !== "select") selectionRect = null;
+  if (tool !== "draw") activeCellIndex = null;
+  render();
 }
 
 function render() {
@@ -463,7 +470,7 @@ function render() {
   generationEl.textContent = String(activeGeneration());
   playerCountEl.textContent = String(playerCount);
   aliveCountEl.textContent = String(Object.values(colorCounts).reduce((total, count) => total + count, 0));
-  toggleButton.textContent = running ? "Pause" : "Start";
+  toggleButton.textContent = running ? "Pause match" : "Start match";
   toggleButton.disabled = isCountdown;
   stepButton.disabled = running || isCountdown;
   randomizeButton.disabled = running || isCountdown;
@@ -481,7 +488,16 @@ function render() {
   replayPrevButton.disabled = !replayMode || replayIndex <= 0;
   replayNextButton.disabled = !replayMode || replayIndex >= replayFrames.length - 1;
   replayStatusEl.textContent = replayStatusText();
-  copyStatusEl.textContent = copyStatusText();
+  const canEdit = canEditBoard();
+  drawTool.disabled = selectTool.disabled = !canEdit;
+  copyButton.disabled = !canEdit || (!selectionRect && activeCellIndex === null);
+  pasteTool.disabled = !canEdit || !copyBuffer;
+  drawTool.setAttribute("aria-pressed", String(boardTool === "draw"));
+  selectTool.setAttribute("aria-pressed", String(boardTool === "select"));
+  pasteTool.setAttribute("aria-pressed", String(boardTool === "paste"));
+  patternList.querySelectorAll("button").forEach((button) => { button.disabled = !canEdit; });
+  const copyStatus = canEdit ? copyStatusText() : "";
+  if (copyStatusEl.textContent !== copyStatus) copyStatusEl.textContent = copyStatus;
   boardFrame.classList.toggle("running", running || isCountdown || isTestRunning || replayMode);
   boardFrame.classList.toggle("testing", isTestMode);
   countdownOverlay.hidden = !isCountdown;
@@ -543,6 +559,8 @@ function pastePattern(anchor) {
 
   generation = 0;
   selectionRect = null;
+  activeCellIndex = anchor;
+  boardTool = "draw";
   render();
   sendAction({ type: "paste", anchor, pattern });
 }
@@ -677,8 +695,12 @@ function cellIndexFromEvent(event) {
 function copySelection() {
   if (replayMode) return;
 
-  const bounds = selectionBounds();
-  if (!bounds || !playerColor) return;
+  if (!canEditBoard()) return false;
+  const cell = activeCellIndex === null ? null : rowColFor(activeCellIndex);
+  const bounds = selectionBounds() ?? (cell && {
+    rowMin: cell.row, rowMax: cell.row, colMin: cell.col, colMax: cell.col,
+  });
+  if (!bounds) return false;
 
   const pattern = [];
 
@@ -691,21 +713,27 @@ function copySelection() {
     }
   }
 
-  copyBuffer = pattern.length > 0 ? pattern : null;
-  copiedPatternName = copyBuffer ? "selection" : null;
-  activeCellIndex = null;
+  if (pattern.length === 0) return false;
+  copyBuffer = pattern;
+  copiedPatternName = "selection";
+  boardTool = "draw";
   render();
+  return true;
 }
 
 function setCopiedPattern(name, cellsToCopy) {
-  if (replayMode) return;
-
+  if (!canEditBoard()) return;
   copyBuffer = cellsToCopy.map(([row, col]) => ({ row, col }));
   copiedPatternName = name;
-  selectionRect = null;
-  activeCellIndex = null;
-  render();
+  setBoardTool("paste");
 }
+
+drawTool.addEventListener("click", () => setBoardTool("draw"));
+selectTool.addEventListener("click", () => setBoardTool("select"));
+copyButton.addEventListener("click", () => {
+  if (!copySelection()) copyStatusEl.textContent = "Select at least one live cell to copy.";
+});
+pasteTool.addEventListener("click", () => setBoardTool(boardTool === "paste" ? "draw" : "paste"));
 
 function buildPatternList() {
   const fragment = document.createDocumentFragment();
@@ -741,125 +769,94 @@ function buildPatternList() {
   patternList.appendChild(fragment);
 }
 
-board.addEventListener("contextmenu", (event) => {
-  event.preventDefault();
-});
-
 board.addEventListener("pointerdown", (event) => {
   const index = cellIndexFromEvent(event);
-  if (index === null || replayMode || testCells || countdown !== null) return;
-
-  if (event.button === 2 || (event.button === 0 && event.shiftKey)) {
-    event.preventDefault();
-    pointerState = { type: "select", start: index, last: index, moved: false };
-    selectionRect = { start: index, end: index };
-    board.setPointerCapture(event.pointerId);
-    render();
-    return;
-  }
-
-  if (event.button !== 0 || !canEditIndex(index)) return;
+  if (event.button !== 0 || pointerState || index === null || !canEditIndex(index)) return;
 
   event.preventDefault();
-  pointerState = { type: cells[index] === playerColor ? "erase" : "paint", start: index, last: index, moved: false, touched: new Set() };
+  const type = event.shiftKey || boardTool === "select" ? "select" : boardTool;
   board.setPointerCapture(event.pointerId);
+  pointerState = {
+    id: event.pointerId, type, start: index, last: index,
+    update: cells[index] === playerColor ? eraseCell : spawnCell,
+  };
+  activeCellIndex = index;
+
+  if (type === "select") {
+    selectionRect = { start: index, end: index };
+    render();
+  } else if (type === "draw") {
+    selectionRect = null;
+    pointerState.update(index);
+  }
 });
 
 board.addEventListener("pointermove", (event) => {
-  if (!pointerState) return;
-
   const index = cellIndexFromEvent(event);
-  if (index === null || index === pointerState.last) return;
-
-  pointerState.moved = true;
+  hoveredCellIndex = index;
+  if (pointerState?.id !== event.pointerId || index === null || index === pointerState.last) return;
   pointerState.last = index;
 
   if (pointerState.type === "select") {
     selectionRect = { start: pointerState.start, end: index };
     render();
-    return;
-  }
-
-  if (pointerState.type === "paint" || pointerState.type === "erase") {
-    [pointerState.start, index].forEach((cellIndex) => {
-      if (!pointerState.touched.has(cellIndex)) {
-        pointerState.touched.add(cellIndex);
-        if (pointerState.type === "paint") {
-          spawnCell(cellIndex);
-        } else {
-          eraseCell(cellIndex);
-        }
-      }
-    });
+  } else if (pointerState.type === "draw") {
+    pointerState.update(index);
   }
 });
 
-board.addEventListener("pointerup", (event) => {
-  if (!pointerState) return;
+board.addEventListener("pointerleave", () => { hoveredCellIndex = null; });
 
+board.addEventListener("pointerup", (event) => {
+  if (pointerState?.id !== event.pointerId) return;
   const state = pointerState;
   pointerState = null;
+  const index = cellIndexFromEvent(event);
+  if (state.type === "paste" && index !== null) pastePattern(index);
+});
 
-  if (board.hasPointerCapture(event.pointerId)) {
-    board.releasePointerCapture(event.pointerId);
-  }
+board.addEventListener("lostpointercapture", (event) => {
+  if (pointerState?.id === event.pointerId) pointerState = null;
+});
 
-  const index = cellIndexFromEvent(event) ?? state.last;
-
-  if (state.type === "select") {
-    selectionRect = { start: state.start, end: index };
-    activeCellIndex = null;
+board.addEventListener("click", (event) => {
+  // Native button activation with Enter or Space has no pointer clicks.
+  if (event.detail !== 0) return;
+  const index = cellIndexFromEvent(event);
+  if (index === null || !canEditIndex(index)) return;
+  activeCellIndex = index;
+  if (boardTool === "select") {
+    selectionRect = { start: index, end: index };
     render();
-    return;
-  }
-
-  if (state.moved) {
-    if (state.type === "paint") {
-      spawnCell(index);
-    } else {
-      eraseCell(index);
-    }
-    return;
-  }
-
-  if (copyBuffer) {
-    activeCellIndex = canEditIndex(index) ? index : null;
+  } else if (boardTool === "paste") {
+    pastePattern(index);
+  } else {
     selectionRect = null;
-    render();
-    return;
+    toggleCell(index);
   }
-
-  toggleCell(index);
 });
 
 window.addEventListener("keydown", (event) => {
+  if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  const shortcut = event.ctrlKey || event.metaKey;
   const key = event.key.toLowerCase();
 
-  if ((event.ctrlKey || event.metaKey) && key === "c") {
-    event.preventDefault();
-    if (replayMode) return;
-    copySelection();
-    return;
-  }
+  if (shortcut && key === "c" && copySelection()) event.preventDefault();
 
-  if ((event.ctrlKey || event.metaKey) && key === "v") {
+  if (shortcut && key === "v" && copyBuffer && canEditBoard()) {
     event.preventDefault();
-    if (replayMode) return;
-    if (activeCellIndex !== null) pastePattern(activeCellIndex);
-    return;
+    const focusedCell = event.target.closest?.("#board .cell");
+    const anchor = focusedCell ? Number(focusedCell.dataset.index) : hoveredCellIndex;
+    if (anchor !== null && canEditIndex(anchor)) pastePattern(anchor);
+    else setBoardTool("paste");
   }
 
   if (event.key === "Escape") {
-    if (replayMode) {
-      stopReplay();
-      return;
+    if (replayMode) stopReplay();
+    else {
+      clearSelection();
+      setBoardTool("draw");
     }
-
-    copyBuffer = null;
-    copiedPatternName = null;
-    selectionRect = null;
-    activeCellIndex = null;
-    render();
   }
 });
 
@@ -886,6 +883,7 @@ function applyDisplayedState(state) {
   speedInput.value = String(state.speed);
   cornerWidthInput.value = String(cornerWidth);
   if (sizeChanged) {
+    hoveredCellIndex = null;
     selectedQuarter = null;
     boardFrame.dataset.view = "full";
     selectionRect = null;
@@ -947,6 +945,10 @@ function resetRoomGame() {
   if (replayMode) stopReplay();
   clearTestMode();
   setRoomPlayer(null, null, null);
+  boardTool = "draw";
+  hoveredCellIndex = null;
+  copyBuffer = null;
+  copiedPatternName = null;
   playbackQueue = [];
   stopPlayback();
   testHistory = [];

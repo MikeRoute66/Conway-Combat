@@ -245,7 +245,7 @@ function createMatch(hostId, onState) {
       const anchor = Number(body.anchor);
       const pattern = Array.isArray(body.pattern) ? body.pattern : [];
 
-      if (!Number.isInteger(anchor) || anchor < 0 || anchor >= cells.length || pattern.length > 1024) {
+      if (!Number.isInteger(anchor) || anchor < 0 || anchor >= cells.length || pattern.length > cornerWidth ** 2) {
         return "Invalid paste";
       }
 
