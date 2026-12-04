@@ -8,7 +8,7 @@ const joinRoomButton = document.querySelector("#join-button");
 const joinRoomForm = document.querySelector("#join-room");
 const roomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const roomCodePattern = new RegExp(`^[${roomAlphabet}]{10}$`);
-const roomProtocol = "life-v1";
+const roomProtocol = "life-v2";
 const cellColors = [null, ...COLORS, "white"];
 const colorCodes = new Map(cellColors.map((color, code) => [color, String(code)]));
 const connectionTimeout = 25_000;
@@ -95,7 +95,8 @@ function acceptGuest(room, connection) {
     id = crypto.randomUUID();
     const color = room.match.addPlayer(id);
     if (!color) {
-      sendRoomMessage(connection, { type: "rejected", message: "Room is full (4 players)." });
+      const limit = room.match.snapshot().boardMode === "halves" ? 2 : 4;
+      sendRoomMessage(connection, { type: "rejected", message: `Room is full (${limit} players).` });
       setTimeout(() => connection.close(), 2000);
       return;
     }

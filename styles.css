@@ -231,6 +231,26 @@ p {
   box-shadow: 0 0 0 1px rgba(204, 75, 75, 0.1), 0 20px 70px rgba(0, 0, 0, 0.52);
 }
 
+.board-frame[data-mode="halves"] {
+  background:
+    linear-gradient(90deg, #ef4444 0 50%, #3b82f6 50% 100%) top / 100% 8px no-repeat,
+    linear-gradient(90deg, #ef4444 0 50%, #3b82f6 50% 100%) bottom / 100% 8px no-repeat,
+    linear-gradient(#ef4444, #ef4444) left / 8px 100% no-repeat,
+    linear-gradient(#3b82f6, #3b82f6) right / 8px 100% no-repeat;
+}
+
+.board-frame[data-mode="halves"] .border-zone {
+  display: none;
+}
+
+.board-frame[data-mode="halves"]::after {
+  content: "";
+  position: absolute;
+  inset: 8px auto 8px 50%;
+  border-left: 1px solid #a0a9a6;
+  pointer-events: none;
+}
+
 .board {
   display: grid;
   grid-template-columns: repeat(var(--grid-size, 64), minmax(0, 1fr));
@@ -544,7 +564,8 @@ p {
 }
 
 .speed,
-.grid-size-control {
+.grid-size-control,
+.board-mode-control {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
@@ -554,6 +575,19 @@ p {
   font-family: "Press Start 2P", "Ubuntu", sans-serif;
   font-size: 9px;
   text-transform: uppercase;
+}
+
+.board-mode-control {
+  grid-template-columns: 1fr;
+}
+
+.board-mode-control select {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
 }
 
 .speed input,

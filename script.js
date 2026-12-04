@@ -27,6 +27,8 @@ const replayNextButton = document.querySelector("#replay-next");
 const replayStatusEl = document.querySelector("#replay-status");
 const speedInput = document.querySelector("#speed");
 const gridSizeControlEl = document.querySelector(".grid-size-control");
+const boardModeInput = document.querySelector("#board-mode");
+const boardWidthLabel = document.querySelector("#board-width-label");
 const cornerWidthInput = document.querySelector("#corner-width");
 const patternList = document.querySelector("#pattern-list");
 const drawTool = document.querySelector("#draw-tool");
@@ -50,6 +52,7 @@ const CHEAT_PATTERNS = [
   { name: "Diehard", cells: [[0, 6], [1, 0], [1, 1], [2, 1], [2, 5], [2, 6], [2, 7]] },
 ];
 
+let boardMode = "quarters";
 let cornerWidth = DEFAULT_CORNER_WIDTH;
 let size = cornerWidth * 2;
 let cells = Array.from({ length: size * size }, () => null);
@@ -124,14 +127,9 @@ function visibleCellIndexes() {
   return indexes;
 }
 
-function indexQuarter(index) {
-  const row = Math.floor(index / size);
-  const col = index % size;
-
-  if (row < cornerWidth && col < cornerWidth) return "red";
-  if (row < cornerWidth && col >= cornerWidth) return "blue";
-  if (row >= cornerWidth && col < cornerWidth) return "purple";
-  return "green";
+function indexTerritory(index) {
+  const { row, col } = rowColFor(index);
+  return territoryColor(row, col, cornerWidth, boardMode);
 }
 
 function activeCells() {
@@ -143,7 +141,7 @@ function activeGeneration() {
 }
 
 function canEditIndex(index) {
-  return canEditBoard() && indexQuarter(index) === playerColor;
+  return canEditBoard() && indexTerritory(index) === playerColor;
 }
 
 function boardKey(sourceCells) {
@@ -442,7 +440,7 @@ function render() {
   visibleIndexes.forEach((index, buttonIndex) => {
     const color = renderedCells[index];
     const cell = cellButtons[buttonIndex];
-    const isHiddenOpponent = isSetupPhase && color && (color !== playerColor || indexQuarter(index) !== playerColor);
+    const isHiddenOpponent = isSetupPhase && color && (color !== playerColor || indexTerritory(index) !== playerColor);
     const visibleColor = isHiddenOpponent ? null : color;
     const isAlive = Boolean(visibleColor);
     const canEdit = canEditIndex(index);
@@ -479,6 +477,13 @@ function render() {
   controlsEl.hidden = !isHost || isTestMode || replayMode;
   speedControlEl.hidden = !isHost || isTestMode || replayMode;
   gridSizeControlEl.hidden = !isHost || isTestMode || replayMode;
+  if (boardModeInput) {
+    boardModeInput.closest("label").hidden = !isHost || isTestMode || replayMode;
+    boardModeInput.disabled = running || isCountdown;
+    boardModeInput.options[1].disabled = playerCount > 2;
+    boardModeInput.value = boardMode;
+  }
+  if (boardWidthLabel) boardWidthLabel.textContent = boardMode === "halves" ? "Half width" : "Corner width";
   cornerWidthInput.disabled = running || isCountdown || replayMode;
   cornerWidthInput.value = String(cornerWidth);
   testButton.disabled = running || isCountdown || isTestMode || replayMode || !playerColor;
@@ -671,6 +676,14 @@ speedInput.addEventListener("input", () => {
   sendAction({ type: "speed", speed: Number(speedInput.value) });
 });
 
+boardModeInput?.addEventListener("change", () => {
+  const nextMode = boardModeInput.value;
+  boardModeInput.value = boardMode;
+  if (!isHost || nextMode === boardMode) return;
+  if (cells.some(Boolean) && !window.confirm("Changing the board layout clears all cells. Continue?")) return;
+  sendAction({ type: "board-mode", mode: nextMode });
+});
+
 cornerWidthInput.addEventListener("change", () => {
   if (replayMode) return;
   const nextCornerWidth = Number(cornerWidthInput.value);
@@ -710,7 +723,7 @@ function copySelection() {
   for (let row = bounds.rowMin; row <= bounds.rowMax; row += 1) {
     for (let col = bounds.colMin; col <= bounds.colMax; col += 1) {
       const index = indexFor(row, col);
-      if (cells[index] === playerColor && indexQuarter(index) === playerColor) {
+      if (cells[index] === playerColor && indexTerritory(index) === playerColor) {
         pattern.push({ row: row - bounds.rowMin, col: col - bounds.colMin });
       }
     }
@@ -872,6 +885,23 @@ function clearTestMode() {
 }
 
 function applyDisplayedState(state) {
+  const nextMode = state.boardMode ?? "quarters";
+  const modeChanged = nextMode !== boardMode;
+  if (modeChanged) {
+    clearTestMode();
+    testHistory = [];
+    matchHistory = [];
+    matchWasActive = false;
+    lastMatchFrameKey = null;
+    replayFrames = [];
+    replaySource = null;
+    pointerState = null;
+    boardTool = "draw";
+    boardMode = nextMode;
+    boardFrame.dataset.mode = boardMode;
+  }
+  const player = state.players.find(({ id }) => id === playerId);
+  if (player && player.color !== playerColor) setRoomPlayer(playerId, player.color, roomAction);
   const sizeChanged = state.size !== size;
 
   recordMatchState(state);
@@ -885,10 +915,11 @@ function applyDisplayedState(state) {
   playerCount = state.players.length;
   speedInput.value = String(state.speed);
   cornerWidthInput.value = String(cornerWidth);
-  if (sizeChanged) {
+  if (sizeChanged || modeChanged) {
     hoveredCellIndex = null;
     selectedQuarter = null;
     boardFrame.dataset.view = "full";
+    borderZones.forEach((zone) => zone.classList.remove("selected"));
     selectionRect = null;
     activeCellIndex = null;
     buildBoard();
@@ -900,7 +931,8 @@ function applyState(state) {
   const combatStarted = state.running && !running;
   const countdownStarted = state.countdown !== null && countdown === null;
 
-  if (replayMode && (state.running || state.countdown !== null)) stopReplay();
+  if (replayMode && (state.running || state.countdown !== null ||
+      (state.boardMode ?? "quarters") !== boardMode)) stopReplay();
   if ((combatStarted || countdownStarted) && testCells) clearTestMode();
 
   // The host already receives snapshots on the simulation's clock.

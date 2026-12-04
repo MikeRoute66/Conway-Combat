@@ -1,10 +1,17 @@
 const DEFAULT_CORNER_WIDTH = 32;
 const MAX_CORNER_WIDTH = 128;
 const COLORS = ["red", "blue", "purple", "green"];
-const hostActions = new Set(["start", "stop", "step", "randomize", "speed", "resize"]);
+const hostActions = new Set(["start", "stop", "step", "randomize", "speed", "resize", "board-mode"]);
 const setupActions = new Set(["toggle", "spawn", "erase", "paste", "clear"]);
 
+function territoryColor(row, col, cornerWidth, boardMode) {
+  const left = col < cornerWidth;
+  if (boardMode === "halves" || row < cornerWidth) return left ? "red" : "blue";
+  return left ? "purple" : "green";
+}
+
 function createMatch(hostId, onState) {
+  let boardMode = "quarters";
   let cornerWidth = DEFAULT_CORNER_WIDTH;
   let size = cornerWidth * 2;
   let cells = createEmptyCells();
@@ -21,28 +28,16 @@ function createMatch(hostId, onState) {
     return row * size + col;
   }
 
-  function colorForQuarter(row, col) {
-    const isTop = row < cornerWidth;
-    const isLeft = col < cornerWidth;
-
-    if (isTop && isLeft) return "red";
-    if (isTop && !isLeft) return "blue";
-    if (!isTop && isLeft) return "purple";
-    return "green";
-  }
-
-  function indexQuarter(index) {
-    const row = Math.floor(index / size);
-    const col = index % size;
-    return colorForQuarter(row, col);
+  function indexTerritory(index) {
+    return territoryColor(Math.floor(index / size), index % size, cornerWidth, boardMode);
   }
 
   function createEmptyCells() {
     return Array.from({ length: size * size }, () => null);
   }
 
-  function clearQuarter(color) {
-    cells = cells.map((cellColor, index) => (indexQuarter(index) === color ? null : cellColor));
+  function clearTerritory(color) {
+    cells = cells.map((cellColor, index) => (indexTerritory(index) === color ? null : cellColor));
     generation = 0;
     resetHistory();
   }
@@ -153,6 +148,7 @@ function createMatch(hostId, onState) {
     return {
       size,
       cornerWidth,
+      boardMode,
       cells: cells.slice(),
       generation,
       running,
@@ -169,7 +165,8 @@ function createMatch(hostId, onState) {
 
   function addPlayer(id) {
     const used = new Set([...players.values()].map((player) => player.color));
-    const available = COLORS.filter((color) => !used.has(color));
+    const colors = boardMode === "halves" ? COLORS.slice(0, 2) : COLORS;
+    const available = colors.filter((color) => !used.has(color));
     const color = available[Math.floor(Math.random() * available.length)];
     if (!color) return null;
     players.set(id, { id, color });
@@ -180,7 +177,7 @@ function createMatch(hostId, onState) {
     const player = players.get(id);
     if (!player || id === hostId) return;
     players.delete(id);
-    if (!running && countdown === null && generation === 0) clearQuarter(player.color);
+    if (!running && countdown === null && generation === 0) clearTerritory(player.color);
     broadcast();
   }
 
@@ -206,7 +203,7 @@ function createMatch(hostId, onState) {
         return "Invalid cell index";
       }
 
-      if (indexQuarter(index) !== player.color) {
+      if (indexTerritory(index) !== player.color) {
         return;
       }
 
@@ -220,7 +217,7 @@ function createMatch(hostId, onState) {
         return "Invalid cell index";
       }
 
-      if (indexQuarter(index) !== player.color) {
+      if (indexTerritory(index) !== player.color) {
         return;
       }
 
@@ -234,7 +231,7 @@ function createMatch(hostId, onState) {
         return "Invalid cell index";
       }
 
-      if (indexQuarter(index) !== player.color) {
+      if (indexTerritory(index) !== player.color) {
         return;
       }
 
@@ -245,7 +242,7 @@ function createMatch(hostId, onState) {
       const anchor = Number(body.anchor);
       const pattern = Array.isArray(body.pattern) ? body.pattern : [];
 
-      if (!Number.isInteger(anchor) || anchor < 0 || anchor >= cells.length || pattern.length > cornerWidth ** 2) {
+      if (!Number.isInteger(anchor) || anchor < 0 || anchor >= cells.length || pattern.length > cornerWidth ** 2 * (boardMode === "halves" ? 2 : 1)) {
         return "Invalid paste";
       }
 
@@ -260,7 +257,7 @@ function createMatch(hostId, onState) {
         if (!Number.isInteger(row) || !Number.isInteger(col) || row < 0 || row >= size || col < 0 || col >= size) return;
 
         const index = indexFor(row, col);
-        if (indexQuarter(index) === player.color) cells[index] = player.color;
+        if (indexTerritory(index) === player.color) cells[index] = player.color;
       });
 
       generation = 0;
@@ -280,7 +277,7 @@ function createMatch(hostId, onState) {
 
         const row = Math.floor(index / size);
         const col = index % size;
-        return colorForQuarter(row, col);
+        return territoryColor(row, col, cornerWidth, boardMode);
       });
       generation = 0;
       resetHistory();
@@ -303,6 +300,23 @@ function createMatch(hostId, onState) {
         clearInterval(timer);
         timer = setInterval(stepGeneration, speed);
       }
+    } else if (body.type === "board-mode") {
+      const nextMode = body.mode;
+      if (nextMode !== "halves" && nextMode !== "quarters") return "Invalid board mode";
+      if (nextMode === boardMode) return;
+      if (running || countdown !== null) return "Pause the match before changing board mode";
+      if (nextMode === "halves" && players.size > 2) return "Two-player board needs at most two players";
+
+      boardMode = nextMode;
+      if (boardMode === "halves") {
+        players.get(hostId).color = "red";
+        for (const guest of players.values()) {
+          if (guest.id !== hostId) guest.color = "blue";
+        }
+      }
+      cells = createEmptyCells();
+      generation = 0;
+      resetHistory();
     } else if (body.type === "resize") {
       const nextCornerWidth = Number(body.cornerWidth);
 

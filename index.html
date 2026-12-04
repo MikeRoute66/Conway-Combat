@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Conway's Game of Life</title>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Ubuntu:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles.css?v=board-tools">
-      <script async src="https://gc.zgo.at/count.js" data-goatcounter="https://mikeroute66.goatcounter.com/count" data-goatcounter-settings='{"path":"/Conway-Combat/","no_events":true}'></script>
-</head>
+    <link rel="stylesheet" href="./styles.css?v=board-layout">
+    <script async src="https://gc.zgo.at/count.js" data-goatcounter="https://mikeroute66.goatcounter.com/count" data-goatcounter-settings='{"path":"/Conway-Combat/","no_events":true}'></script>
+  </head>
   <body>
     <main class="app" aria-label="Conway's Game of Life">
       <div id="countdown-overlay" class="countdown-overlay" hidden aria-live="assertive"></div>
@@ -94,8 +94,16 @@
               <input id="speed" type="range" min="80" max="800" step="20" value="240">
             </label>
 
+            <label class="board-mode-control" hidden>
+              Board layout
+              <select id="board-mode">
+                <option value="quarters">Four quarters (up to 4 players)</option>
+                <option value="halves">Two halves (up to 2 players)</option>
+              </select>
+            </label>
+
             <label class="grid-size-control" hidden>
-              Corner width
+              <span id="board-width-label">Corner width</span>
               <input id="corner-width" type="number" min="1" max="128" step="1" value="32">
             </label>
 
@@ -110,8 +118,8 @@
 
     <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
     <script src="./room-config.js"></script>
-    <script src="./match.js?v=board-tools"></script>
-    <script src="./script.js?v=board-tools-2"></script>
-    <script src="./rooms.js"></script>
+    <script src="./match.js?v=board-layout"></script>
+    <script src="./script.js?v=board-layout"></script>
+    <script src="./rooms.js?v=board-layout"></script>
   </body>
 </html>
